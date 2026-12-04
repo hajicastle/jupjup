@@ -1,9 +1,9 @@
 # Capstone2 Map Editor v2
 
-Run on Ubuntu laptop. Existing Pi checkout is read via SSH; no source modifications, ROS launch, camera or motor commands. Default Pi: `capstone-pi`, source `~/capstone2/source`.
+Run on Ubuntu laptop. Existing Pi checkout is read via SSH; no source modifications, ROS launch or motor commands; optional live camera preview. Default Pi: `capstone-pi`, source `~/capstone2/source`.
 
 ```bash
-sudo apt install python3-tk
+sudo apt install python3-tk python3-pil python3-pil.imagetk
 cd ~/jupjup/jupjup-tools/map_editor_v2
 python3 map_editor.py --host pi5@YOUR_PI_IP
 ```
@@ -132,3 +132,7 @@ sweep_visualizer/.venv/bin/python map_editor_v2/sweep_live.py --algorithm fixed-
 ```
 
 A global lattice is centred at the arena X midpoint, with x = midpoint + k * 0.168 m. Exact metric coordinates, not rounded pixel indices, determine each lane. Only Y-axis scans are allowed (both directions); obstacles clip or split each lane along Y. One-cell intervals and unsafe scans or unreachable connections are skipped. No extra edge lanes, coverage repair, or denser spacing. If a whole lane is omitted, the remaining spacing is an integer multiple of 0.168 m. The original conservative full-turn grid limits candidates; actual off-grid endpoint headings and entire scan segments are checked, with checked direct/A* transit between runs. Transit may move in other directions; it does not count as a scan lane. Open route; camera coverage (including transit) is reported without forcing completion. Nine stages and --export PATH supported. This affects laptop simulation only, not actual robot patrol. --axis and camera overlap do not change this mode's fixed axis or spacing.
+
+## Live robot camera in the map editor
+
+The right-hand **Live Pi camera** panel uses the SSH host already entered in the editor. Choose `rgb2` (default, navigation/front) or `rgb1` (arm view), then click **Start camera**. Click **Stop** before switching cameras or starting an independent capture process. The GUI does not start cameras automatically when loading maps. It uses `python3-pil` and `python3-pil.imagetk` on the laptop, and the actual Pi camera YAML (`camera_config` in `config/pi_patrol.local.yaml`, otherwise `pi_camera.local.yaml` or `pi_camera.yaml`). RGB2's configured 180-degree orientation correction is applied once on the laptop. If the existing Pi camera server at loopback `127.0.0.1:8772/frame/rgb2` (or rgb1) is running, the relay reads its fresh JPEG snapshots without reopening the camera. If the server connection is refused, the relay attempts direct Picamera2 capture of only the selected device (Pi packages `python3-picamera2`, `python3-opencv`, `python3-yaml`). An unhealthy server or a busy camera is reported rather than killing or restarting anything. Do not independently open a camera already in use. Stop preview before launching patrol if using direct capture. Video travels over the existing SSH connection; no additional listening port, robot file upload, ROS launch, recording, detection, or motor command. The preview uses latest-frame buffering and shows source, resolution and displayed FPS. Stop or close the GUI to release the relay; if SSH disconnects the GUI clears the last image and reports the error. Network delays may affect displayed FPS. The saved map and existing sweep algorithms remain independent of camera preview.

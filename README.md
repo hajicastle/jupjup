@@ -70,3 +70,5 @@ Online simulator: `sweep_visualizer/.venv/bin/python map_editor_v2/sweep_live.py
 Offline camera set cover + TSP viewer: `sweep_visualizer/.venv/bin/python map_editor_v2/sweep_live.py --algorithm offline --stage 7`. See the map editor README for the nine stages and assumptions.
 
 Fixed Y: `sweep_visualizer/.venv/bin/python map_editor_v2/sweep_live.py --algorithm fixed-y --stage 7`. Exact 0.168 m lane spacing in world coordinates, no coverage-repair lines.
+
+Live Pi camera preview is available in Map Editor (RGB2 navigation / RGB1 arm) via the existing SSH connection. Install laptop packages `python3-pil python3-pil.imagetk`; click Start camera. See map_editor_v2/README.md.

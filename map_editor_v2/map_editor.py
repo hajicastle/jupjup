@@ -12,13 +12,14 @@ import time
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
 from local_map import DEFAULT_MAP, read_saved, write_saved, bundle, resized
+from camera_panel import CameraPanel
 
 HELPER=Path(__file__).with_name('remote_map.py').read_text()
 
 class Editor:
     def __init__(self, root, args):
         self.root=root; self.args=args; self.data=None; self.busy=False; self.sync=True; self.local_data=None; self.local_path=Path(args.local_map).expanduser().resolve()
-        root.title('Capstone2 | Map Editor'); root.geometry('1200x820'); root.minsize(950,720)
+        root.title('Capstone2 | Map Editor'); root.geometry('1450x820'); root.minsize(1100,720)
         root.columnconfigure(0,weight=1); root.rowconfigure(1,weight=1)
         bar=ttk.Frame(root,padding=12); bar.grid(row=0,column=0,sticky='ew'); bar.columnconfigure(1,weight=1)
         ttk.Label(bar,text='Pi5  SSH').grid(row=0,column=0,sticky='w')
@@ -46,8 +47,13 @@ class Editor:
         self.sweep_btn=ttk.Button(controls,text='Run saved local sweep (Stage 7)',command=self.preview,state='disabled');self.sweep_btn.grid(row=15,column=0,sticky='ew',pady=4)
         ttk.Label(controls,text='Pi map is preferred on reload.\nLocal sweep never connects to Pi.',wraplength=290,justify='left').grid(row=16,column=0,sticky='w',pady=4)
         self.canvas=tk.Canvas(panel,bg='#f7fafc',highlightthickness=1,highlightbackground='#cbd5e1');self.canvas.grid(row=0,column=1,sticky='nsew'); self.canvas.bind('<Configure>',lambda e:self.draw())
+        self.camera_panel=CameraPanel(panel,self.host,self.args.source);self.camera_panel.grid(row=0,column=2,sticky='nsew',padx=(10,0))
+        root.protocol('WM_DELETE_WINDOW',self.close)
         self.status=tk.StringVar(value='Connect to the Pi to load the actual map.');ttk.Label(root,textvariable=self.status,padding=(12,7),wraplength=950).grid(row=2,column=0,sticky='ew')
         self.loaded_host=None; self.host.trace_add('write',lambda *_:self.changed()); self.sync=False; self.refresh_local(); self.changed();root.after(150,self.load)
+    def close(self):
+        self.camera_panel.close()
+        self.root.destroy()
     def values(self):
         w,h=map(float,(v.get() for v in self.vars))
         if not all(math.isfinite(x) and .5<=x<=30 for x in (w,h)):raise ValueError('Dimensions: 0.5–30 m')
