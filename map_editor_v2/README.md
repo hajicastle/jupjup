@@ -57,7 +57,7 @@ The previous `sweep_visualizer` must contain imported `original/` sources and Nu
 
 ## BCD axis-locked exploration (new; legacy retained)
 
-The GUI algorithm selector offers `bcd` (default), `legacy`, and `compare`.
+The GUI algorithm selector offers `online` (default), `axis`, `legacy`, `bcd`, and `compare`.
 All use the exact same saved laptop `map.json` and the existing imported
 footprint and A* primitives. No changes to the team's private source or Pi
 patrol. From the repository root:
@@ -69,7 +69,7 @@ sweep_visualizer/.venv/bin/python map_editor_v2/sweep_live.py --algorithm compar
 ```
 
 The previous `sweep_visualizer/viewer.py` remains a legacy-only entry point.
-`compare` displays the BCD route and prints metrics for both on the same map
+`compare` displays the connected-region axis route and prints metrics for axis and legacy on the same map
 and start; stage 9 also displays the legacy totals. Use `--original-dir`
 if your imported planner lives outside this checkout.
 
@@ -96,6 +96,14 @@ coverage. The default start is the same safe demonstrative pose unless supplied.
 `test_bcd_sweep.py` tests decomposition, axis lock, path checking, unreachable
 regions and metrics on synthetic grids. Real imported-planner integration and
 physical robot evaluation require the user's local environment.
+
+## Connected-region axis lock
+
+`--algorithm axis` retains the original connected components (no BCD). Rank up to eight variants by inexpensive Manhattan-transit and strip-band estimates, then collision-check in rank order until one succeeds. The chosen scan axis stays fixed in that component. Perpendicular or detouring transit is allowed and shown separately. `--axis x` or `--axis y` forces that scan axis; default `auto`. Failed components remain omitted. This is a first-feasible heuristic, not a globally optimal path or a proof of camera coverage. `compare` now compares axis mode with legacy; `bcd` remains explicitly selectable.
+
+```bash
+sweep_visualizer/.venv/bin/python map_editor_v2/sweep_live.py --algorithm axis --stage 7
+```
 
 ## Online axis-locked sweep + A* (default)
 

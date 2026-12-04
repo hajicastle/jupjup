@@ -10,6 +10,7 @@ from matplotlib.patches import Polygon, Circle
 from matplotlib.widgets import Button, Slider
 from trace_plan import record_plan
 import bcd_sweep as bcd
+import axis_sweep
 
 ROOT=Path(__file__).resolve().parent
 STAGES=[('1. Original map','Original boundary, central bin and resolved robot footprint.'),
@@ -31,13 +32,15 @@ def main():
     parser.add_argument('--start',nargs=3,type=float,metavar=('X','Y','YAW_DEG'))
     parser.add_argument('--export',type=Path,help='Export all nine stages as PNG files instead of opening GUI')
     parser.add_argument('--stage',type=int,choices=range(1,10),default=7)
-    parser.add_argument('--algorithm',choices=('legacy','bcd','compare'),default='bcd',help='compare displays BCD and prints both metrics')
+    parser.add_argument('--algorithm',choices=('online','legacy','bcd','axis','compare'),default='online',help='online: incremental coverage; axis: one axis per component; compare: axis versus legacy')
+    parser.add_argument('--axis',choices=('auto','x','y'),default='auto',help='Force scan axis in online/axis/compare modes')
     parser.add_argument('--speed',type=float,default=.09,help='Nominal speed for BCD and metrics (m/s)')
     parser.add_argument('--omega',type=float,default=.15,help='Nominal turn speed for BCD and metrics (rad/s)')
     parser.add_argument('--switch-penalty',type=float,default=5.,help='Seconds per region-to-region axis change')
     parser.add_argument('--overlap-penalty',type=float,default=10.,help='Seconds per m^2 of overlapping nominal strip bands')
     parser.add_argument('--repair-limit',type=int,default=120,help='Maximum online residual-view decisions')
     args=parser.parse_args()
+    if args.repair_limit<0:parser.error('Repair limit must be nonnegative')
     if not all(math.isfinite(x) and x>0 for x in (args.speed,args.omega)) or not all(math.isfinite(x) and x>=0 for x in (args.switch_penalty,args.overlap_penalty)):parser.error('Invalid speed or penalty')
     if not (args.original_dir/'original'/'fixed_route.py').is_file():parser.error('Run the old sweep_visualizer import_original.py first.')
     sys.path.insert(0,str(args.original_dir.resolve()))
@@ -66,15 +69,23 @@ def main():
         from online_viewer import run
         return run(fr,floor,start,data,spacing,args)
     stride=max(1,round(spacing/floor.resolution))
-    is_bcd=args.algorithm!='legacy'
+    is_bcd=args.algorithm!='legacy'  # both axis-locked viewers share rendering
+    use_axis=args.algorithm in ('axis','compare')
+    mode='axis' if use_axis else args.algorithm
     stages=list(STAGES)
     if is_bcd:
         stages[3]=('4. BCD regions','Split at scanline branch/merge events; each colored region chooses one scan axis.')
         stages[5]=('6. Axis and entry selection','Compare 8 complete patterns. Lock the selected X or Y axis for this region.')
         stages[6]=('7. Axis-locked sweep and A* joins','Blue: scan strips. Orange dashed: transit joins. Purple: entry. Transit is not a scan.')
         stages[7]=('8. Region order and return','Greedy nearest reachable region; one scan axis per region; checked return if possible.')
+    if use_axis:
+        stages[3]=('4. Connected regions','Original four-neighbour connected components; no BCD splits.')
+        stages[5]=('6. Axis and entry selection','Rank patterns cheaply, then check in order; first feasible axis is locked.')
     print(f'Computing {args.algorithm} route...',flush=True)
-    if is_bcd:
+    if use_axis:
+        trace=axis_sweep.plan(fr,floor,start,spacing,v=args.speed,w=args.omega,switch_s=args.switch_penalty,overlap_s_m2=args.overlap_penalty,axis=args.axis,progress=lambda msg:print(msg,flush=True))
+        masks=trace['masks'];groups=masks
+    elif is_bcd:
         trace=bcd.plan(fr,floor,start,spacing,v=args.speed,w=args.omega,switch_s=args.switch_penalty,overlap_s_m2=args.overlap_penalty)
         masks=trace['masks'];groups=masks
     else:
@@ -95,7 +106,7 @@ def main():
     if args.algorithm=='compare':
         try:comparison=describe(record_plan(fr,floor,start,spacing))
         except RuntimeError as exc:print('Legacy route unavailable:',exc,flush=True)
-    print(json.dumps({('bcd' if is_bcd else 'legacy'):stats,**({'legacy':comparison} if comparison else {})},indent=2),flush=True)
+    print(json.dumps({mode:stats,**({'legacy':comparison} if comparison else {})},indent=2),flush=True)
     print(f'{len(result)} waypoints | {result.length_m:.3f} m | closed={result.closed_loop} | regions={result.connected_components}/{result.components}',flush=True)
     strip_fn=bcd.variant_strips if is_bcd else fr.sweep_stations
     fig,ax=plt.subplots(figsize=(10.5,8.2));fig.subplots_adjust(left=.09,right=.73,bottom=.22,top=.89)
@@ -124,7 +135,7 @@ def main():
         ax.add_patch(Polygon(floor.boundary,closed=True,facecolor='#f6f7f8',edgecolor='#333333',zorder=0))
         for obstacle in floor.obstacles:ax.add_patch(Polygon(obstacle,closed=True,facecolor='#343942',edgecolor='#171b22',zorder=3))
         ax.set(xlim=(extent[0]-.08,extent[1]+.08),ylim=(extent[2]-.08,extent[3]+.08),aspect='equal',xlabel='x (m)',ylabel='y (m)')
-        ax.set_title(stages[stage][0]+' | '+('BCD axis lock' if is_bcd else 'legacy'),fontsize=13,pad=12)
+        ax.set_title(stages[stage][0]+' | '+('Connected-region axis lock' if use_axis else 'BCD axis lock' if is_bcd else 'legacy'),fontsize=13,pad=12)
         detail=stages[stage][1];detail+='\n\n' # wrap below
         if stage==1:
             ax.scatter(floor.xy[...,0].ravel(),floor.xy[...,1].ravel(),s=.5,color='#8d99a5',alpha=.7)
@@ -164,6 +175,8 @@ def main():
                         path([p,*option['connector']],'#8650a6',width=3)
                         costs=sorted(o['cost'] for o in item['options'])
                         detail+=f'Selected visit {i+1}/{len(selected)}\nFeasible-entry variants: {len(costs)}\nChosen cost: {option["cost"]:.2f} s\nCandidate costs:\n'+', '.join(f'{v:.1f}' for v in costs[:12])
+                    if use_axis:
+                        detail+=f'\nRanked: {item["ranked_candidates"]}; checked: {item["attempted"]}'
                     if is_bcd:
                         detail+=f'\nRegion {item["region"]+1}\nLocked axis: {"Y" if option["axis"] else "X"}\nScan axis changes: 0'
                     robot(p)
