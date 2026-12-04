@@ -1,0 +1,12 @@
+{
+  "device_id": "/base/axi/pcie@1000120000/rp1/i2c@80000/imx708@1a",
+  "width": 1280, "height": 720, "fps": 8,
+  "rotate_180": true, "lens_position": 2.0,
+  "horizontal_fov_deg": 66.0,
+  "marker_size_m": 0.15, "dictionary": "DICT_6X6_1000", "marker_id": 1,
+  "axle_from_camera_rotation": [[0,0,1],[-1,0,0],[0,-1,0]],
+  "camera_position_axle_m": [0.06,0,-0.0459],
+  "max_tilt_deg": 8.0, "max_reprojection_px": 1.5,
+  "min_marker_side_px": 55,
+  "expected_axle_z_relative_marker_m": null
+}

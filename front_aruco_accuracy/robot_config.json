@@ -1,0 +1,12 @@
+{
+  "port": "/dev/ttyACM0",
+  "baud": 115200,
+  "wheel_radius_m": 0.03127,
+  "wheel_separation_m": 0.31104,
+  "left_forward_sign": -1,
+  "right_forward_sign": 1,
+  "counts_per_wheel_rev": 1401.6,
+  "max_v_mps": 0.09,
+  "max_w_rps": 0.15,
+  "max_wheel_rad_s": 4.0
+}
