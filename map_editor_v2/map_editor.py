@@ -42,8 +42,9 @@ class Editor:
         ttk.Button(controls,text='Reset to loaded size',command=self.reset).grid(row=11,column=0,sticky='ew',pady=4)
         self.audit=tk.StringVar(value='Box: not loaded'); ttk.Label(controls,textvariable=self.audit,wraplength=290,justify='left').grid(row=12,column=0,sticky='w',pady=(8,4))
         self.local_info=tk.StringVar(value='Local map: not saved');ttk.Label(controls,textvariable=self.local_info,wraplength=290,justify='left').grid(row=13,column=0,sticky='w',pady=4)
-        self.sweep_btn=ttk.Button(controls,text='Run saved local sweep (Stage 7)',command=self.preview,state='disabled');self.sweep_btn.grid(row=14,column=0,sticky='ew',pady=4)
-        ttk.Label(controls,text='Pi map is preferred on reload.\nLocal sweep never connects to Pi.',wraplength=290,justify='left').grid(row=15,column=0,sticky='w',pady=4)
+        self.algorithm=tk.StringVar(value='bcd');ttk.Combobox(controls,textvariable=self.algorithm,values=('bcd','legacy','compare'),state='readonly').grid(row=14,column=0,sticky='ew')
+        self.sweep_btn=ttk.Button(controls,text='Run saved local sweep (Stage 7)',command=self.preview,state='disabled');self.sweep_btn.grid(row=15,column=0,sticky='ew',pady=4)
+        ttk.Label(controls,text='Pi map is preferred on reload.\nLocal sweep never connects to Pi.',wraplength=290,justify='left').grid(row=16,column=0,sticky='w',pady=4)
         self.canvas=tk.Canvas(panel,bg='#f7fafc',highlightthickness=1,highlightbackground='#cbd5e1');self.canvas.grid(row=0,column=1,sticky='nsew'); self.canvas.bind('<Configure>',lambda e:self.draw())
         self.status=tk.StringVar(value='Connect to the Pi to load the actual map.');ttk.Label(root,textvariable=self.status,padding=(12,7),wraplength=950).grid(row=2,column=0,sticky='ew')
         self.loaded_host=None; self.host.trace_add('write',lambda *_:self.changed()); self.sync=False; self.refresh_local(); self.changed();root.after(150,self.load)
@@ -183,9 +184,9 @@ class Editor:
         out=Path(__file__).resolve().parent/'previews';out.mkdir(exist_ok=True)
         log=out/f'local_sweep_{time.time_ns()}.log'
         exe=folder/'.venv/bin/python';exe=str(exe) if exe.is_file() else sys.executable
-        cmd=[exe,str(Path(__file__).with_name('sweep_live.py').resolve()),'--map-json',str(self.local_path),'--original-dir',str(folder),'--stage','7']
+        cmd=[exe,str(Path(__file__).with_name('sweep_live.py').resolve()),'--map-json',str(self.local_path),'--original-dir',str(folder),'--stage','7','--algorithm',self.algorithm.get()]
         with log.open('w') as f:subprocess.Popen(cmd,stdout=f,stderr=subprocess.STDOUT,start_new_session=True)
-        self.status.set('Stage 7 using SAVED local map (no SSH). Log: '+str(log))
+        self.status.set(f'Stage 7 ({self.algorithm.get()}) using SAVED local map. Log: '+str(log))
     def save(self):
         if not self.data:return
         try:w,h=self.values()

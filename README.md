@@ -57,3 +57,10 @@ sweep_visualizer/.venv/bin/python map_editor_v2/sweep_live.py
 ```
 
 원본 모듈이 예전 폴더에 있으면 `--original-dir ~/jupjup/sweep_visualizer`를 추가하세요. 실제 운영 알고리즘과 기존 단계별 시각화 알고리즘은 서로 다릅니다.
+
+## BCD vs legacy exploration
+
+The map editor now offers `bcd`, `legacy`, and `compare` for the saved local
+map. BCD is a new laptop-only planner with one scan axis per decomposed region;
+legacy remains selectable. See `map_editor_v2/README.md` for command-line
+options and metric definitions. The actual Pi patrol is unchanged.

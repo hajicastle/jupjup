@@ -54,3 +54,45 @@ The previous `sweep_visualizer` must contain imported `original/` sources and Nu
 ## Tests
 
 `python3 -m unittest -v` tests configuration editing, lock, backups, box consistency, and local snapshot/dual-save behavior. Real Pi SSH, resolved geometry on Pi, and physical driving still require live verification.
+
+## BCD axis-locked exploration (new; legacy retained)
+
+The GUI algorithm selector offers `bcd` (default), `legacy`, and `compare`.
+All use the exact same saved laptop `map.json` and the existing imported
+footprint and A* primitives. No changes to the team's private source or Pi
+patrol. From the repository root:
+
+```bash
+sweep_visualizer/.venv/bin/python map_editor_v2/sweep_live.py --algorithm bcd --stage 7
+sweep_visualizer/.venv/bin/python map_editor_v2/sweep_live.py --algorithm legacy --stage 7
+sweep_visualizer/.venv/bin/python map_editor_v2/sweep_live.py --algorithm compare --stage 9
+```
+
+The previous `sweep_visualizer/viewer.py` remains a legacy-only entry point.
+`compare` displays the BCD route and prints metrics for both on the same map
+and start; stage 9 also displays the legacy totals. Use `--original-dir`
+if your imported planner lives outside this checkout.
+
+BCD scans the conservative full-turn mask row by row, separating regions
+at split/merge events. Each region evaluates 8 variants (X/Y, row order,
+first sign), then keeps one scan axis. Straight blue scan strips are distinct
+from orange dashed A* transit joins and purple entry connectors. Transit
+and between-region turns may move perpendicular to the scan axis. Connectors
+and final paths are checked using the imported footprint geometry. Small
+branches between nominal scan rows receive additional strips on the same axis.
+Visit order is greedy nearest reachable region, not a globally optimal tour.
+Failed regions remain omitted; a return is attempted only if checked safe.
+
+The score is nominal traversal time plus 5 seconds per change of axis between
+regions and 10 seconds/m² of overlapping **geometric strip bands** within a
+region. Defaults `--speed .09 --omega .15 --switch-penalty 5 --overlap-penalty 10`
+are tunable. Metrics count path length, segment travel-heading turns and end
+heading adjustments, nominal time, omitted cells, and BCD axis changes.
+Legacy route selection itself is unchanged; its metrics use the same nominal
+speeds as BCD. A lateral band is a planning proxy, not actual camera coverage;
+no claims about real detection, occlusion, measured time, or improved actual
+coverage. The default start is the same safe demonstrative pose unless supplied.
+
+`test_bcd_sweep.py` tests decomposition, axis lock, path checking, unreachable
+regions and metrics on synthetic grids. Real imported-planner integration and
+physical robot evaluation require the user's local environment.
