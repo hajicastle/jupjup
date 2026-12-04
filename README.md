@@ -60,9 +60,11 @@ sweep_visualizer/.venv/bin/python map_editor_v2/sweep_live.py
 
 ## BCD vs legacy exploration
 
-The map editor now offers `online` (default), `axis`, `bcd`, `legacy`, and `compare` for the saved local
+The map editor now offers `online` (default), `offline`, `axis`, `bcd`, `legacy`, and `compare` for the saved local
 map. BCD is a new laptop-only planner with one scan axis per decomposed region;
 legacy remains selectable. See `map_editor_v2/README.md` for command-line
 options and metric definitions. The actual Pi patrol is unchanged.
 
 Online simulator: `sweep_visualizer/.venv/bin/python map_editor_v2/sweep_live.py --algorithm online` and click Run. See map_editor_v2/README.md for the simulation assumptions.
+
+Offline camera set cover + TSP viewer: `sweep_visualizer/.venv/bin/python map_editor_v2/sweep_live.py --algorithm offline --stage 7`. See the map editor README for the nine stages and assumptions.

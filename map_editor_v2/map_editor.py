@@ -42,7 +42,7 @@ class Editor:
         ttk.Button(controls,text='Reset to loaded size',command=self.reset).grid(row=11,column=0,sticky='ew',pady=4)
         self.audit=tk.StringVar(value='Box: not loaded'); ttk.Label(controls,textvariable=self.audit,wraplength=290,justify='left').grid(row=12,column=0,sticky='w',pady=(8,4))
         self.local_info=tk.StringVar(value='Local map: not saved');ttk.Label(controls,textvariable=self.local_info,wraplength=290,justify='left').grid(row=13,column=0,sticky='w',pady=4)
-        self.algorithm=tk.StringVar(value='online');ttk.Combobox(controls,textvariable=self.algorithm,values=('online','axis','legacy','bcd','compare'),state='readonly').grid(row=14,column=0,sticky='ew')
+        self.algorithm=tk.StringVar(value='online');ttk.Combobox(controls,textvariable=self.algorithm,values=('online','offline','axis','legacy','bcd','compare'),state='readonly').grid(row=14,column=0,sticky='ew')
         self.sweep_btn=ttk.Button(controls,text='Run saved local sweep (Stage 7)',command=self.preview,state='disabled');self.sweep_btn.grid(row=15,column=0,sticky='ew',pady=4)
         ttk.Label(controls,text='Pi map is preferred on reload.\nLocal sweep never connects to Pi.',wraplength=290,justify='left').grid(row=16,column=0,sticky='w',pady=4)
         self.canvas=tk.Canvas(panel,bg='#f7fafc',highlightthickness=1,highlightbackground='#cbd5e1');self.canvas.grid(row=0,column=1,sticky='nsew'); self.canvas.bind('<Configure>',lambda e:self.draw())

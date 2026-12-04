@@ -32,14 +32,17 @@ def main():
     parser.add_argument('--start',nargs=3,type=float,metavar=('X','Y','YAW_DEG'))
     parser.add_argument('--export',type=Path,help='Export all nine stages as PNG files instead of opening GUI')
     parser.add_argument('--stage',type=int,choices=range(1,10),default=7)
-    parser.add_argument('--algorithm',choices=('online','legacy','bcd','axis','compare'),default='online',help='online: incremental coverage; axis: one axis per component; compare: axis versus legacy')
+    parser.add_argument('--algorithm',choices=('online','offline','legacy','bcd','axis','compare'),default='online',help='offline: camera set cover + TSP; online: incremental coverage; axis: fixed scan axis; compare: axis versus legacy')
     parser.add_argument('--axis',choices=('auto','x','y'),default='auto',help='Force scan axis in online/axis/compare modes')
     parser.add_argument('--speed',type=float,default=.09,help='Nominal speed for BCD and metrics (m/s)')
     parser.add_argument('--omega',type=float,default=.15,help='Nominal turn speed for BCD and metrics (rad/s)')
     parser.add_argument('--switch-penalty',type=float,default=5.,help='Seconds per region-to-region axis change')
     parser.add_argument('--overlap-penalty',type=float,default=10.,help='Seconds per m^2 of overlapping nominal strip bands')
     parser.add_argument('--repair-limit',type=int,default=120,help='Maximum online residual-view decisions')
+    parser.add_argument('--viewpoint-step',type=float,default=.12,help='Offline viewpoint position sampling spacing in metres')
+    parser.add_argument('--view-headings',type=int,choices=(4,8,16),default=8,help='Offline candidate headings per position')
     args=parser.parse_args()
+    if not math.isfinite(args.viewpoint_step) or args.viewpoint_step<=0:parser.error('Viewpoint step must be positive')
     if args.repair_limit<0:parser.error('Repair limit must be nonnegative')
     if not all(math.isfinite(x) and x>0 for x in (args.speed,args.omega)) or not all(math.isfinite(x) and x>=0 for x in (args.switch_penalty,args.overlap_penalty)):parser.error('Invalid speed or penalty')
     if not (args.original_dir/'original'/'fixed_route.py').is_file():parser.error('Run the old sweep_visualizer import_original.py first.')
@@ -65,6 +68,9 @@ def main():
         print('Using safe example start (not actual ArUco pose):',start)
     if not floor.safe(start):parser.error('Start pose is not footprint-safe. Choose another --start X Y YAW_DEG.')
     spacing=max(.08,(data['view'][3]-data['view'][2])*(1-data['overlap']))
+    if args.algorithm=='offline':
+        from offline_viewer import run
+        return run(fr,floor,start,data,spacing,args)
     if args.algorithm=='online':
         from online_viewer import run
         return run(fr,floor,start,data,spacing,args)

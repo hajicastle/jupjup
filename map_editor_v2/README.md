@@ -57,7 +57,7 @@ The previous `sweep_visualizer` must contain imported `original/` sources and Nu
 
 ## BCD axis-locked exploration (new; legacy retained)
 
-The GUI algorithm selector offers `online` (default), `axis`, `legacy`, `bcd`, and `compare`.
+The GUI algorithm selector offers `online` (default), `offline`, `axis`, `legacy`, `bcd`, and `compare`.
 All use the exact same saved laptop `map.json` and the existing imported
 footprint and A* primitives. No changes to the team's private source or Pi
 patrol. From the repository root:
@@ -112,3 +112,15 @@ sweep_visualizer/.venv/bin/python map_editor_v2/sweep_live.py --algorithm online
 ```
 
 The saved laptop `map.json` and imported original footprint/collision/A* primitives are used. No SSH, ROS, camera, or motors. The window starts before full-path planning: click **Run**, **Pause**, or **Step**. The delay slider controls playback (not physical robot speed). One axis is chosen per connected component; `--axis x` / `--axis y` can force it. No BCD subdivision. Candidate strip order is cheap to generate; the actual next connector is checked only when needed, and A* is invoked only when the straight connection fails. Skip strips whose nominal view predicts no new cells. A simulated forward rectangle, with planar obstacle occlusion, marks floor cells only from executed sampled poses (not planned goals). Transit also produces observations. The origin is the base reference, not calibrated optical centre; camera images, height-dependent occlusion, dynamic obstacles, detection errors and localization corrections are not simulated. The final bounded repair searches same-axis observation poses; remaining cells are reported as partial, not proven unreachable. `--repair-limit 0` disables repair; default 120 decisions. A* counts searches, including failed searches. `--export PATH` runs the incremental engine headlessly and writes `online_final.png` and `online_summary.json`; `--stage` applies to static viewers, online always opens its live stage 7 window. Use `--algorithm axis`, `legacy`, `bcd` or `compare` for previous static modes. No automatic return-to-start in online mode; the robot remains at the last simulated observation pose.
+
+## Offline camera coverage: greedy set cover + open TSP
+
+Select `offline` in the GUI, or run:
+
+```bash
+sweep_visualizer/.venv/bin/python map_editor_v2/sweep_live.py --algorithm offline --stage 7
+```
+
+Uses the same saved map and imported original footprint/A* helpers. Samples the starting conservative full-turn component at nominal `--viewpoint-step 0.12` metres with `--view-headings 8` (4, 8 or 16). Each viewpoint caches visible floor cell centres using the existing nominal base-relative camera rectangle and planar obstacle occlusion. Greedy maximum uncovered cells selects viewpoints (including initial-view credit); directed nearest neighbour and bounded 2-opt order them using nominal straight-line time including arrival headings. Each selected leg is then independently collision checked, with A* fallback. This is an open route, not a guaranteed global optimum, and the nominal 2-opt improvement does not guarantee a reduction in the actual obstacle-constrained travel time. Failed views and remaining cells are reported. The sampled union is not proof of physical visibility or impossibility. Transit observations are credited in the final simulated coverage, but offline visits are kept fixed. No real images, YOLO confidence, dynamic obstacles, SSH, motor commands or Pi changes.
+
+Stages 1–9: map; safe sampled positions; candidate headings; individual view and occlusion; union of all candidate views; greedy selection replay; initial nearest-neighbour order (not a safe drive path); optimized order with checked connections; final simulated coverage. Use Stage and Item sliders and Previous/Next buttons. Item selects a position/view or the greedy prefix. `--export PATH` writes all nine PNG stages and `offline_summary.json`. Computation precedes the GUI and reports progress in the terminal (GUI launcher writes a log). Increase viewpoint spacing for large maps if limits are exceeded. Existing modes unchanged; online remains the default.
