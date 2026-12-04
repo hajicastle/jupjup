@@ -32,7 +32,7 @@ def main():
     parser.add_argument('--start',nargs=3,type=float,metavar=('X','Y','YAW_DEG'))
     parser.add_argument('--export',type=Path,help='Export all nine stages as PNG files instead of opening GUI')
     parser.add_argument('--stage',type=int,choices=range(1,10),default=7)
-    parser.add_argument('--algorithm',choices=('online','offline','legacy','bcd','axis','compare'),default='online',help='offline: camera set cover + TSP; online: incremental coverage; axis: fixed scan axis; compare: axis versus legacy')
+    parser.add_argument('--algorithm',choices=('fixed-y','online','offline','legacy','bcd','axis','compare'),default='fixed-y',help='fixed-y: exact 0.168 m Y lanes without repairs; offline: camera set cover + TSP; online: incremental coverage; axis: fixed scan axis; compare: axis versus legacy')
     parser.add_argument('--axis',choices=('auto','x','y'),default='auto',help='Force scan axis in online/axis/compare modes')
     parser.add_argument('--speed',type=float,default=.09,help='Nominal speed for BCD and metrics (m/s)')
     parser.add_argument('--omega',type=float,default=.15,help='Nominal turn speed for BCD and metrics (rad/s)')
@@ -68,6 +68,9 @@ def main():
         print('Using safe example start (not actual ArUco pose):',start)
     if not floor.safe(start):parser.error('Start pose is not footprint-safe. Choose another --start X Y YAW_DEG.')
     spacing=max(.08,(data['view'][3]-data['view'][2])*(1-data['overlap']))
+    if args.algorithm=='fixed-y':
+        from fixed_y_viewer import run
+        return run(fr,floor,start,data,spacing,args)
     if args.algorithm=='offline':
         from offline_viewer import run
         return run(fr,floor,start,data,spacing,args)

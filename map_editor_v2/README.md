@@ -57,7 +57,7 @@ The previous `sweep_visualizer` must contain imported `original/` sources and Nu
 
 ## BCD axis-locked exploration (new; legacy retained)
 
-The GUI algorithm selector offers `online` (default), `offline`, `axis`, `legacy`, `bcd`, and `compare`.
+The GUI algorithm selector offers `fixed-y` (default), `online`, `offline`, `axis`, `legacy`, `bcd`, and `compare`.
 All use the exact same saved laptop `map.json` and the existing imported
 footprint and A* primitives. No changes to the team's private source or Pi
 patrol. From the repository root:
@@ -105,7 +105,7 @@ physical robot evaluation require the user's local environment.
 sweep_visualizer/.venv/bin/python map_editor_v2/sweep_live.py --algorithm axis --stage 7
 ```
 
-## Online axis-locked sweep + A* (default)
+## Online axis-locked sweep + A*
 
 ```bash
 sweep_visualizer/.venv/bin/python map_editor_v2/sweep_live.py --algorithm online --stage 7
@@ -123,4 +123,12 @@ sweep_visualizer/.venv/bin/python map_editor_v2/sweep_live.py --algorithm offlin
 
 Uses the same saved map and imported original footprint/A* helpers. Samples the starting conservative full-turn component at nominal `--viewpoint-step 0.12` metres with `--view-headings 8` (4, 8 or 16). Each viewpoint caches visible floor cell centres using the existing nominal base-relative camera rectangle and planar obstacle occlusion. Greedy maximum uncovered cells selects viewpoints (including initial-view credit); directed nearest neighbour and bounded 2-opt order them using nominal straight-line time including arrival headings. Each selected leg is then independently collision checked, with A* fallback. This is an open route, not a guaranteed global optimum, and the nominal 2-opt improvement does not guarantee a reduction in the actual obstacle-constrained travel time. Failed views and remaining cells are reported. The sampled union is not proof of physical visibility or impossibility. Transit observations are credited in the final simulated coverage, but offline visits are kept fixed. No real images, YOLO confidence, dynamic obstacles, SSH, motor commands or Pi changes.
 
-Stages 1–9: map; safe sampled positions; candidate headings; individual view and occlusion; union of all candidate views; greedy selection replay; initial nearest-neighbour order (not a safe drive path); optimized order with checked connections; final simulated coverage. Use Stage and Item sliders and Previous/Next buttons. Item selects a position/view or the greedy prefix. `--export PATH` writes all nine PNG stages and `offline_summary.json`. Computation precedes the GUI and reports progress in the terminal (GUI launcher writes a log). Increase viewpoint spacing for large maps if limits are exceeded. Existing modes unchanged; online remains the default.
+Stages 1–9: map; safe sampled positions; candidate headings; individual view and occlusion; union of all candidate views; greedy selection replay; initial nearest-neighbour order (not a safe drive path); optimized order with checked connections; final simulated coverage. Use Stage and Item sliders and Previous/Next buttons. Item selects a position/view or the greedy prefix. `--export PATH` writes all nine PNG stages and `offline_summary.json`. Computation precedes the GUI and reports progress in the terminal (GUI launcher writes a log). Increase viewpoint spacing for large maps if limits are exceeded. Existing modes unchanged; fixed-y is now the default.
+
+## Fixed Y sweep (default)
+
+```bash
+sweep_visualizer/.venv/bin/python map_editor_v2/sweep_live.py --algorithm fixed-y --stage 7
+```
+
+A global lattice is centred at the arena X midpoint, with x = midpoint + k * 0.168 m. Exact metric coordinates, not rounded pixel indices, determine each lane. Only Y-axis scans are allowed (both directions); obstacles clip or split each lane along Y. One-cell intervals and unsafe scans or unreachable connections are skipped. No extra edge lanes, coverage repair, or denser spacing. If a whole lane is omitted, the remaining spacing is an integer multiple of 0.168 m. The original conservative full-turn grid limits candidates; actual off-grid endpoint headings and entire scan segments are checked, with checked direct/A* transit between runs. Transit may move in other directions; it does not count as a scan lane. Open route; camera coverage (including transit) is reported without forcing completion. Nine stages and --export PATH supported. This affects laptop simulation only, not actual robot patrol. --axis and camera overlap do not change this mode's fixed axis or spacing.
