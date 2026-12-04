@@ -57,7 +57,7 @@ The previous `sweep_visualizer` must contain imported `original/` sources and Nu
 
 ## BCD axis-locked exploration (new; legacy retained)
 
-The GUI algorithm selector offers `axis` (default), `legacy`, `bcd`, and `compare`.
+The GUI algorithm selector offers `bcd` (default), `legacy`, and `compare`.
 All use the exact same saved laptop `map.json` and the existing imported
 footprint and A* primitives. No changes to the team's private source or Pi
 patrol. From the repository root:
@@ -69,7 +69,7 @@ sweep_visualizer/.venv/bin/python map_editor_v2/sweep_live.py --algorithm compar
 ```
 
 The previous `sweep_visualizer/viewer.py` remains a legacy-only entry point.
-`compare` displays the connected-region axis route and prints metrics for axis and legacy on the same map
+`compare` displays the BCD route and prints metrics for both on the same map
 and start; stage 9 also displays the legacy totals. Use `--original-dir`
 if your imported planner lives outside this checkout.
 
@@ -97,10 +97,10 @@ coverage. The default start is the same safe demonstrative pose unless supplied.
 regions and metrics on synthetic grids. Real imported-planner integration and
 physical robot evaluation require the user's local environment.
 
-## Connected-region axis lock (default)
-
-`--algorithm axis` retains the original connected components (no BCD). Rank up to eight variants by inexpensive Manhattan-transit and strip-band estimates, then collision-check in rank order until one succeeds. The chosen scan axis stays fixed in that component. Perpendicular or detouring transit is allowed and shown separately. `--axis x` or `--axis y` forces that scan axis; default `auto`. Failed components remain omitted. This is a first-feasible heuristic, not a globally optimal path or a proof of camera coverage. `compare` now compares axis mode with legacy; `bcd` remains explicitly selectable.
+## Online axis-locked sweep + A* (default)
 
 ```bash
-sweep_visualizer/.venv/bin/python map_editor_v2/sweep_live.py --algorithm axis --stage 7
+sweep_visualizer/.venv/bin/python map_editor_v2/sweep_live.py --algorithm online --stage 7
 ```
+
+The saved laptop `map.json` and imported original footprint/collision/A* primitives are used. No SSH, ROS, camera, or motors. The window starts before full-path planning: click **Run**, **Pause**, or **Step**. The delay slider controls playback (not physical robot speed). One axis is chosen per connected component; `--axis x` / `--axis y` can force it. No BCD subdivision. Candidate strip order is cheap to generate; the actual next connector is checked only when needed, and A* is invoked only when the straight connection fails. Skip strips whose nominal view predicts no new cells. A simulated forward rectangle, with planar obstacle occlusion, marks floor cells only from executed sampled poses (not planned goals). Transit also produces observations. The origin is the base reference, not calibrated optical centre; camera images, height-dependent occlusion, dynamic obstacles, detection errors and localization corrections are not simulated. The final bounded repair searches same-axis observation poses; remaining cells are reported as partial, not proven unreachable. `--repair-limit 0` disables repair; default 120 decisions. A* counts searches, including failed searches. `--export PATH` runs the incremental engine headlessly and writes `online_final.png` and `online_summary.json`; `--stage` applies to static viewers, online always opens its live stage 7 window. Use `--algorithm axis`, `legacy`, `bcd` or `compare` for previous static modes. No automatic return-to-start in online mode; the robot remains at the last simulated observation pose.

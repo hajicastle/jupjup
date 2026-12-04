@@ -65,4 +65,4 @@ map. BCD is a new laptop-only planner with one scan axis per decomposed region;
 legacy remains selectable. See `map_editor_v2/README.md` for command-line
 options and metric definitions. The actual Pi patrol is unchanged.
 
-The stage viewer defaults to connected-region axis lock (`--algorithm axis`); previous `legacy` and `bcd` modes remain available.
+Online simulator: `sweep_visualizer/.venv/bin/python map_editor_v2/sweep_live.py --algorithm online` and click Run. See map_editor_v2/README.md for the simulation assumptions.
