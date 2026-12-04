@@ -25,16 +25,19 @@ COLORS=['#4579ba','#e29a48','#44996d','#a46abc','#cf6262','#679da8','#999d4e','#
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--map-json',required=True,type=Path)
-    parser.add_argument('--original-dir',required=True,type=Path,help='Existing sweep_visualizer folder with imported original/ source')
+    parser.add_argument('--map-json',type=Path,default=ROOT/'map.json')
+    parser.add_argument('--original-dir',type=Path,default=ROOT.parent/'sweep_visualizer',help='Existing sweep_visualizer folder with imported original/ source')
     parser.add_argument('--start',nargs=3,type=float,metavar=('X','Y','YAW_DEG'))
     parser.add_argument('--export',type=Path,help='Export all nine stages as PNG files instead of opening GUI')
+    parser.add_argument('--stage',type=int,choices=range(1,10),default=7)
     args=parser.parse_args()
     if not (args.original_dir/'original'/'fixed_route.py').is_file():parser.error('Run the old sweep_visualizer import_original.py first.')
     sys.path.insert(0,str(args.original_dir.resolve()))
     from original import fixed_route as fr
     from original.footprint_map import FootprintMap
+    if not args.map_json.is_file():parser.error('Save a laptop map in the editor first.')
     data=json.loads(args.map_json.read_text())
+    print('Map snapshot:',args.map_json.resolve(),flush=True)
     floor=FootprintMap(data['boundary'],data['obstacles'],data['resolution_m'],data['footprint_base_xy_m'],data['margin_m'],axle_offset=data['axle_offset'])
     floor.prepare_local_search()
     start=data.get('start')
@@ -61,7 +64,7 @@ def main():
     result=trace['result']; selected=trace['selected']; closing=trace['closing']
     print(f'{len(result)} waypoints | {result.length_m:.3f} m | closed={result.closed_loop} | components={result.connected_components}/{result.components}')
     fig,ax=plt.subplots(figsize=(10.5,8.2));fig.subplots_adjust(left=.09,right=.73,bottom=.22,top=.89)
-    state={'stage':0,'component':0,'pattern':0}
+    state={'stage':args.stage-1,'component':0,'pattern':0}
     extent=[floor.origin[0],floor.origin[0]+floor.free.shape[1]*floor.resolution,floor.origin[1],floor.origin[1]+floor.free.shape[0]*floor.resolution]
     def mask(m,color,alpha=.48):
         import matplotlib.colors as mc
@@ -86,7 +89,7 @@ def main():
         ax.add_patch(Polygon(floor.boundary,closed=True,facecolor='#f6f7f8',edgecolor='#333333',zorder=0))
         for obstacle in floor.obstacles:ax.add_patch(Polygon(obstacle,closed=True,facecolor='#343942',edgecolor='#171b22',zorder=3))
         ax.set(xlim=(extent[0]-.08,extent[1]+.08),ylim=(extent[2]-.08,extent[3]+.08),aspect='equal',xlabel='x (m)',ylabel='y (m)')
-        ax.set_title(STAGES[stage][0]+' | legacy planner / Pi map',fontsize=13,pad=12)
+        ax.set_title(STAGES[stage][0]+' | legacy planner / saved local map',fontsize=13,pad=12)
         detail=STAGES[stage][1];detail+='\n\n' # wrap below
         if stage==1:
             ax.scatter(floor.xy[...,0].ravel(),floor.xy[...,1].ravel(),s=.5,color='#8d99a5',alpha=.7)
@@ -142,7 +145,7 @@ def main():
     buttons=[]
     for x,w,label,fn in [(.09,.12,'Previous',lambda e:step(-1)),(.22,.12,'Next',lambda e:step(1)),(.36,.14,'Component -',lambda e:comp(-1)),(.51,.14,'Component +',lambda e:comp(1)),(.66,.12,'Pattern -',lambda e:pat(-1)),(.79,.12,'Pattern +',lambda e:pat(1))]:
         button=Button(fig.add_axes([x,.075,w,.055]),label);button.on_clicked(fn);buttons.append(button)
-    slider=Slider(fig.add_axes([.14,.155,.72,.025]),'Stage',1,9,valinit=1,valstep=1)
+    slider=Slider(fig.add_axes([.14,.155,.72,.025]),'Stage',1,9,valinit=args.stage,valstep=1)
     def on_slider(value):state['stage']=int(value)-1;render()
     slider.on_changed(on_slider)
     fig.canvas.mpl_connect('key_press_event',lambda e:step(1 if e.key=='right' else -1) if e.key in ('right','left') else None)

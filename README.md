@@ -47,3 +47,13 @@ cd jupjup-tools
 ## 검증 범위
 
 이 패키지는 앞서 배포한 ZIP의 최신 소스들을 모아 지도 GUI의 기본 시각화 경로만 수정한 것입니다. 팀 저장소의 원본 알고리즘과 실제 Pi 로컬 설정은 포함하지 않습니다. 실제 로봇 주행이나 SSH 연동은 별도로 검증해야 합니다.
+
+## 로컬 지도 동기화 및 7단계 실행
+
+Map Editor의 `Save to robot (Pi)` / `Save to this laptop` 체크박스를 선택하고 `Save selected destinations`를 누르세요. 로봇 지도는 불러올 때 우선하며, 노트북 지도는 별도 `map_editor_v2/map.json`에 저장됩니다(Git 제외). 두 곳에 저장하면 동일한 맵 정보로 저장됩니다. `Run saved local sweep (Stage 7)`은 Pi 없이 로컬 파일을 사용합니다. 터미널에서도 실행할 수 있습니다.
+
+```bash
+sweep_visualizer/.venv/bin/python map_editor_v2/sweep_live.py
+```
+
+원본 모듈이 예전 폴더에 있으면 `--original-dir ~/jupjup/sweep_visualizer`를 추가하세요. 실제 운영 알고리즘과 기존 단계별 시각화 알고리즘은 서로 다릅니다.

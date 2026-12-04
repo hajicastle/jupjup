@@ -16,6 +16,8 @@ source Mujoco/env.sh
 
 ## 독립 실행
 
+기본 지도는 Map Editor의 `Save to this laptop`으로 저장한 `../map_editor_v2/map.json`이며 첫 화면은 7단계입니다. Pi 연결이 필요 없습니다. 예전 import 시 생성된 `map.json`을 사용하려면 이 폴더에서 `python viewer.py --map-json map.json`으로 명시하세요.
+
 새 터미널에서 (기존 ROS 환경을 source하지 않아도 됨):
 
 ```bash

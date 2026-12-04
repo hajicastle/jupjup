@@ -18,20 +18,39 @@ Default repository example (not a measurement): X 18.5 cm, Y 20 cm, Z 20 cm; mar
 
 ## Actual patrol
 
-Stop the existing patrol on the Pi, then Save to Pi. The editor uses the same patrol lock, checks file SHA, and makes a backup; the write is atomic and preserves other YAML values/comments. It does not start the robot. Then start your usual `bash deploy/pi.sh patrol --detach` on the Pi from `~/capstone2/source` when safe. The latest default planner is `boustrophedon_local_repair`: it constructs the boundary from the new X/Y values and regenerates the planning grid on the next session. If launched with a non-default `--config`, this editor does not update that alternative config. Running missions are intentionally not hot-reloaded.
+Stop the existing patrol on the Pi, then select Pi saving and click Save selected destinations. The editor uses the same patrol lock, checks file SHA, and makes a backup; the write is atomic and preserves other YAML values/comments. It does not start the robot. Then start your usual `bash deploy/pi.sh patrol --detach` on the Pi from `~/capstone2/source` when safe. The latest default planner is `boustrophedon_local_repair`: it constructs the boundary from the new X/Y values and regenerates the planning grid on the next session. If launched with a non-default `--config`, this editor does not update that alternative config. Running missions are intentionally not hot-reloaded.
 
-## Previous staged visualizer
+## Independent Pi and laptop saves
 
-Use `Preview old sweep stages` after each adjustment (even unsaved). It resolves real geometry using the Pi's existing `load_patrol`, `load_patrol_calibration` and `coverage_view`, produces a timestamped `previews/map_*.json` on the laptop, and launches the previous 9-stage fixed-route trace (including stage 7 A* joins). It needs the previous `sweep_visualizer` directory with its already-imported `original/` sources (`fixed_route.py`, `footprint_map.py`, `patrol_core.py`) and NumPy/Matplotlib in that environment. No old repo changes. If absent, first use the old visualizer's `import_original.py` with the compatible `feature/local-astar-obstacle-sim` checkout. Use `--sweep-dir /path/to/sweep_visualizer` if needed. Each preview is a separate immutable snapshot, not a continuous recalculation while dragging the slider. The preview uses a safe example initial pose and configured hard + navigation margins (not adaptive clearance). To use a measured starting pose:
+`Load / Reload` prefers the real Pi YAML. It never silently overwrites the laptop file. If SSH or the read fails, the editor loads the last saved local map (if available), explicitly marks itself OFFLINE, and unchecks Pi saving. Reconnect and reload before selecting Pi again.
+
+Choose one or both checkboxes, then click `Save selected destinations`:
+
+- `Save to robot (Pi)` changes only the real YAML (patrol stopped, as before).
+- `Save to this laptop` saves a resolved simulation snapshot at `map_editor_v2/map.json` and does not modify the Pi. If online, it derives from the loaded Pi map; offline, it uses cached geometry and changes only the arena dimensions.
+- Both checked (default): resolve the geometry on the Pi before changing the YAML, then save the matching snapshot locally. If geometry resolution fails the Pi is not changed. If the local write fails after the Pi write, the UI reports a partial save; reload and retry local-only. No distributed atomic write or automatic restart.
+
+The snapshot includes boundary, obstacle polygons/heights, ArUco settings/audit, grid resolution, resolved footprint, axle offset, camera view, overlap, margins, source commit, and Pi YAML SHA. Local-only edits are not represented as a verified copy of the current robot. `map.json` is ignored by Git. Use `--local-map PATH` for a different local file; pass the same path to the viewer explicitly if overriding the default.
+
+## Stage 7 from the saved local map (offline)
+
+Click `Run saved local sweep (Stage 7)`. It opens stage 7 using the last saved local snapshot, not unsaved slider values or live SSH. Or run from the repository root:
 
 ```bash
-~/jupjup/jupjup-tools/sweep_visualizer/.venv/bin/python sweep_live.py \
-  --original-dir ~/jupjup/jupjup-tools/sweep_visualizer \
-  --map-json previews/map_TIMESTAMP.json --start -0.65 -0.65 45
+sweep_visualizer/.venv/bin/python map_editor_v2/sweep_live.py
 ```
 
-Use actual safe map pose instead of example values. The viewer uses the previous fixed-route algorithm, not the current real BT's sparse sweep/repair algorithm. It is not a route to execute on the actual robot. If a preview fails, inspect its paired `.log` file. If Pi dependencies are missing, install appropriate host dependencies or use the existing project's supported environment; no fallback to guessed geometry.
+By default this reads `map_editor_v2/map.json`. If the original planner was imported into a different folder:
+
+```bash
+~/jupjup/sweep_visualizer/.venv/bin/python map_editor_v2/sweep_live.py \
+  --original-dir ~/jupjup/sweep_visualizer
+```
+
+Both viewers accept `--map-json`, `--stage 1` (or 1–9) and `--start X Y YAW_DEG`. The standalone `sweep_visualizer/viewer.py` also defaults to the saved laptop map. To explicitly use the old imported simulation map, pass `--map-json sweep_visualizer/map.json`.
+
+The previous `sweep_visualizer` must contain imported `original/` sources and NumPy/Matplotlib. Import instructions are in its README. The legacy planner uses a safe example start, unless `--start` supplies a measured pose, and configured hard + navigation margins rather than adaptive clearance. It is a visualization, not the real BT's current sparse sweep/repair planner or a route for robot execution. The snapshot remains offline-usable but does not track later changes to Pi geometry until you save again. Check logs in `previews/` if the viewer fails.
 
 ## Tests
 
-`python3 -m unittest -v` tests configuration editing, lock, backups, and box consistency. GUI mock load tested with Xvfb. Real Pi SSH, resolved geometry on Pi, and physical driving not tested here.
+`python3 -m unittest -v` tests configuration editing, lock, backups, box consistency, and local snapshot/dual-save behavior. Real Pi SSH, resolved geometry on Pi, and physical driving still require live verification.

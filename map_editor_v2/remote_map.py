@@ -88,13 +88,13 @@ def resolved_preview(source,path,cfg,req):
 
 def snapshot(raw, cfg):
     return {**{k: cfg[k] for k in KEYS}, 'sha256': hashlib.sha256(raw).hexdigest(),
-            'obstacles': cfg.get('obstacles', []), 'resolution_m': cfg.get('resolution_m', .02),
+            'obstacles': cfg.get('obstacles', []), 'obstacle_heights_m': cfg.get('obstacle_heights_m', []), 'resolution_m': cfg.get('resolution_m', .02),
             'initial_pose_map': cfg.get('initial_pose_map'),
             'localization_initialization': cfg.get('localization_initialization'),
-            'margin_m': cfg.get('margin_m', .05),
+            'margin_m': cfg.get('margin_m', .05), 'navigation_margin_m': cfg.get('navigation_margin_m',0.), 'collection_margin_m': cfg.get('collection_margin_m',0.),
             'box_audit': box_audit(cfg), 'coverage_algorithm': cfg.get('coverage_algorithm','boustrophedon_local_repair'),
             'planning_resolution_m': cfg.get('planning_resolution_m'),
-            'aruco': {k: cfg.get('aruco', {}).get(k) for k in ('placement','floor_positions_m','box_size_xy_m','marker_size_m')}}
+            'aruco': cfg.get('aruco') or {}}
 
 def validate(cfg, w, h):
     if not all(type(v) in (float,int) and math.isfinite(v) and .5 <= v <= 30 for v in (w,h)):
@@ -157,8 +157,11 @@ def run(req):
     if req['action']=='read': return snapshot(raw,cfg)
     if req['action']=='preview':
         if req['sha256']!=hashlib.sha256(raw).hexdigest():raise ValueError('Config changed since loading. Reload first.')
+        if box_audit(cfg).get('ok') is False:raise ValueError('ArUco box geometry disagrees with obstacle.')
         data=resolved_preview(source,path,cfg,req)
         if path.read_bytes()!=raw:raise ValueError('Config changed while resolving geometry. Reload first.')
+        draft=dict(cfg,map_width_m=req['width'],map_height_m=req['height'])
+        data['editor_snapshot']=snapshot(raw,draft)
         return data
     if req['action']!='save': raise ValueError('Unknown action.')
     if not runtime.is_dir(): raise ValueError('Runtime directory missing: '+str(runtime))
@@ -170,8 +173,13 @@ def run(req):
         if req['sha256']!=hashlib.sha256(raw).hexdigest():
             raise ValueError('Config changed since loading. Reload before saving.')
         w,h=req['width'],req['height']; validate(cfg,w,h)
+        if box_audit(cfg).get('ok') is False:raise ValueError('ArUco box geometry disagrees with obstacle.')
         new=replace_dimensions(text,cfg,w,h)
-        if new==raw: return dict(snapshot(raw,cfg),backup=None)
+        # Resolve before modifying Pi so a geometry failure leaves BOTH destinations unchanged.
+        preview=resolved_preview(source,path,cfg,req) if req.get('include_preview') else None
+        if preview is not None:json.dumps(preview,allow_nan=False)
+        if path.read_bytes()!=raw:raise ValueError('Config changed while resolving geometry. Reload first.')
+        if new==raw: return dict(snapshot(raw,cfg),backup=None,preview=preview)
         backup=path.with_name(path.name+'.map-backup-'+time.strftime('%Y%m%d-%H%M%S')+'-'+str(time.time_ns()))
         shutil.copy2(path,backup)
         tmp=None
@@ -182,7 +190,7 @@ def run(req):
             os.replace(tmp,path)
         finally:
             if tmp is not None and tmp.exists(): tmp.unlink()
-        return dict(snapshot(new,yaml.safe_load(new)),backup=str(backup))
+        return dict(snapshot(new,yaml.safe_load(new)),backup=str(backup),preview=preview)
 
 if __name__=='__main__':
     try: print(json.dumps({'ok':True,'data':run(json.load(sys.stdin))},allow_nan=False))
