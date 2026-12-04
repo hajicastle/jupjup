@@ -128,46 +128,45 @@ def strip_band_stats(mask,strips,stride,resolution,axis):
     return overlap,coverage
 
 
-def options_for(fr,floor,pose,mask,stride,v,w,previous_axis=None,switch_s=5.,overlap_s_m2=10.):
+def options_for(fr,floor,pose,mask,stride,v,w,previous_axis=None,switch_s=5.,overlap_s_m2=10., variants=None):
     """Evaluate 8 variants. Scan axis immutable once selected for a region."""
     options=[];cache={}
-    for axis in (0,1):
-        for reverse in (False,True):
-            for sign in (1,-1):
-                strips=variant_strips(mask,stride,axis,reverse,sign)
-                if not strips:continue
-                first=strips[0][0];yaw=(0. if axis==0 else math.pi/2)+(math.pi if sign<0 else 0.)
-                entry=connector(fr,floor,pose,[*floor.xy[first],yaw])
-                if entry is None:continue
-                piece=list(entry);current=entry[-1] if entry else list(pose)
-                previous=first;joins=[];scans=[];valid=True
-                for strip in strips:
-                    goal=strip[0]
-                    if goal!=previous:
-                        key=(previous,goal)
-                        if key not in cache:
-                            cells=fr.grid_path(mask,previous,goal)
-                            if cells is None:cache[key]=None
-                            else:
-                                cache[key]=fr.corners(cells);cache[(goal,previous)]=cache[key][::-1]
-                        cells=cache[key]
-                        if cells is None:valid=False;break
-                        points=fr.poses_for_points([floor.xy[q] for q in cells[1:]],floor.xy[previous])
-                        if not fr.checked(floor,current,points):valid=False;break
-                        joins.append([list(current),*points]);piece.extend(points)
-                        if points:current=points[-1]
-                    # Orient along the scan, even for a one-cell strip; never
-                    # use a perpendicular scan to finish this region.
-                    if len(strip)>1:
-                        a,b=strip;delta=floor.xy[b]-floor.xy[a];heading=math.atan2(delta[1],delta[0]);end=[*floor.xy[b],heading]
+    candidates = variants if variants is not None else [(a,r,d) for a in (0,1) for r in (False,True) for d in (1,-1)]
+    for axis,reverse,sign in candidates:
+        strips=variant_strips(mask,stride,axis,reverse,sign)
+        if not strips:continue
+        first=strips[0][0];yaw=(0. if axis==0 else math.pi/2)+(math.pi if sign<0 else 0.)
+        entry=connector(fr,floor,pose,[*floor.xy[first],yaw])
+        if entry is None:continue
+        piece=list(entry);current=entry[-1] if entry else list(pose)
+        previous=first;joins=[];scans=[];valid=True
+        for strip in strips:
+            goal=strip[0]
+            if goal!=previous:
+                key=(previous,goal)
+                if key not in cache:
+                    cells=fr.grid_path(mask,previous,goal)
+                    if cells is None:cache[key]=None
                     else:
-                        heading=min((0.,math.pi) if axis==0 else (math.pi/2,-math.pi/2),key=lambda h:abs(math.remainder(h-current[2],2*math.pi)));end=[*floor.xy[goal],heading]
-                    if not floor.segment(current,end):valid=False;break
-                    scans.append([list(current),list(end)]);piece.append(list(end));current=end;previous=strip[-1]
-                if not valid or not piece or not fr.checked(floor,pose,piece):continue
-                m=metrics(pose,piece,v,w);overlap,coverage=strip_band_stats(mask,strips,stride,floor.resolution,axis)
-                cost=m['estimated_s']+overlap_s_m2*overlap+(switch_s if previous_axis is not None and previous_axis!=axis else 0.)
-                options.append(dict(piece=piece,strips=strips,connector=entry,joins=joins,scans=scans,axis=axis,reverse=reverse,sign=sign,cost=cost,metrics=m,start_cell=first,band_overlap_m2=overlap,band_coverage=coverage))
+                        cache[key]=fr.corners(cells);cache[(goal,previous)]=cache[key][::-1]
+                cells=cache[key]
+                if cells is None:valid=False;break
+                points=fr.poses_for_points([floor.xy[q] for q in cells[1:]],floor.xy[previous])
+                if not fr.checked(floor,current,points):valid=False;break
+                joins.append([list(current),*points]);piece.extend(points)
+                if points:current=points[-1]
+            # Orient along the scan, even for a one-cell strip; never
+            # use a perpendicular scan to finish this region.
+            if len(strip)>1:
+                a,b=strip;delta=floor.xy[b]-floor.xy[a];heading=math.atan2(delta[1],delta[0]);end=[*floor.xy[b],heading]
+            else:
+                heading=min((0.,math.pi) if axis==0 else (math.pi/2,-math.pi/2),key=lambda h:abs(math.remainder(h-current[2],2*math.pi)));end=[*floor.xy[goal],heading]
+            if not floor.segment(current,end):valid=False;break
+            scans.append([list(current),list(end)]);piece.append(list(end));current=end;previous=strip[-1]
+        if not valid or not piece or not fr.checked(floor,pose,piece):continue
+        m=metrics(pose,piece,v,w);overlap,coverage=strip_band_stats(mask,strips,stride,floor.resolution,axis)
+        cost=m['estimated_s']+overlap_s_m2*overlap+(switch_s if previous_axis is not None and previous_axis!=axis else 0.)
+        options.append(dict(piece=piece,strips=strips,connector=entry,joins=joins,scans=scans,axis=axis,reverse=reverse,sign=sign,cost=cost,metrics=m,start_cell=first,band_overlap_m2=overlap,band_coverage=coverage))
     return options
 
 

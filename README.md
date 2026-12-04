@@ -64,3 +64,5 @@ The map editor now offers `bcd`, `legacy`, and `compare` for the saved local
 map. BCD is a new laptop-only planner with one scan axis per decomposed region;
 legacy remains selectable. See `map_editor_v2/README.md` for command-line
 options and metric definitions. The actual Pi patrol is unchanged.
+
+The stage viewer defaults to connected-region axis lock (`--algorithm axis`); previous `legacy` and `bcd` modes remain available.
