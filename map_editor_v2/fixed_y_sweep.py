@@ -33,11 +33,15 @@ def lanes(floor):
     return result
 
 
-def plan(fr, floor, start, view, *, v=.09, w=.15, progress=print, connect=None, visible=None, metric=None, smooth=True, turn_radius=.20):
+def plan(fr, floor, start, view, *, v=.09, w=.15, progress=print, connect=None, visible=None, metric=None, smooth=True, turn_radius=.20, transit_floor=None, relaxed_transit=False):
     # Lazy imports keep the geometry and routing independently testable.
     use_smoothing = smooth and connect is None
+    tf = floor if transit_floor is None else transit_floor
     if connect is None:
-        from offline_cover import connect
+        if relaxed_transit:
+            from transit_clearance import connect_heading_first as connect
+        else:
+            from offline_cover import connect
     if use_smoothing:
         from smooth_transit import connect_smooth
     if visible is None:
@@ -78,11 +82,11 @@ def plan(fr, floor, start, view, *, v=.09, w=.15, progress=print, connect=None, 
                 if not floor.segment(a,b):
                     skipped.append((a,b,'unsafe scan'));continue
                 if use_smoothing:
-                    points,calls,raw,kind,n_arcs=connect_smooth(fr,floor,p,a,radius=turn_radius,raw_connect=connect)
+                    points,calls,raw,kind,n_arcs=connect_smooth(fr,tf,p,a,radius=turn_radius,raw_connect=connect)
                 else:
-                    points,calls=connect(fr,floor,p,a);raw=points;kind='raw';n_arcs=0
+                    points,calls=connect(fr,tf,p,a);raw=points;kind='raw';n_arcs=0
                 astar+=calls
-                if points is None or not fr.checked(floor,p,points):
+                if points is None or not fr.checked(tf,p,points):
                     skipped.append((a,b,'no safe connector'));continue
                 joins.append([p.copy(),*points])
                 if raw:raw_joins.append([p.copy(),*raw])
@@ -92,5 +96,6 @@ def plan(fr, floor, start, view, *, v=.09, w=.15, progress=print, connect=None, 
             progress(f'Fixed Y: lane {j+1}/{len(order)}, x={x:.3f} m, scans={len(scans)}')
     stats=metric(start,route,v,w);n=int(target.sum());seen=int(observed.sum())
     stats.update(spacing_m=SPACING,lattice_lines=len(lattice),usable_lines=len(nonempty),visited_lines=len(set(a[0] for a,b in scans)),scan_segments=len(scans),skipped_segments=len(skipped),astar_calls=astar,target_cells=n,observed_cells=seen,remaining_cells=n-seen,coverage_pct=100*seen/max(1,n))
-    stats.update(connector_kinds=kinds,rounded_arcs=arc_count,smoothing=use_smoothing)
+    stats.update(connector_kinds=kinds,rounded_arcs=arc_count,smoothing=use_smoothing,
+                 relaxed_transit=relaxed_transit,scan_margin_m=getattr(floor,'margin',None),transit_margin_m=getattr(tf,'margin',None))
     return dict(raw_joins=raw_joins,lattice=lattice,order=order,route=route,scans=scans,joins=joins,skipped=skipped,target=target,observed=observed,stats=stats)

@@ -41,6 +41,7 @@ def main():
     parser.add_argument('--repair-limit',type=int,default=120,help='Maximum online residual-view decisions')
     parser.add_argument('--viewpoint-step',type=float,default=.12,help='Offline viewpoint position sampling spacing in metres')
     parser.add_argument('--view-headings',type=int,choices=(4,8,16),default=8,help='Offline candidate headings per position')
+    parser.add_argument('--strict-connectors',action='store_true',help='Fixed-Y: retain scan navigation reserve and original A* connector priority')
     parser.add_argument('--raw-connectors',action='store_true',help='Fixed-Y: disable connector smoothing for comparison')
     parser.add_argument('--turn-radius',type=float,default=.20,help='Fixed-Y: preferred fillet radius in metres (adaptive, not a minimum)')
     args=parser.parse_args()

@@ -6,12 +6,16 @@ import matplotlib.pyplot as plt
 from matplotlib.patches import Polygon
 from matplotlib.widgets import Slider, Button
 from fixed_y_sweep import plan, SPACING
+from transit_clearance import transit_floor_for
 
 TITLES = ['Map and footprint','Conservative safe centres','Exact 0.168 m lattice','Safe longitudinal segments','Serpentine direction','Skipped segments','Checked scans and smoothed transit','Nominal camera coverage','Final route and coverage']
 
 
 def run(fr,floor,start,data,spacing,args):
-    result=plan(fr,floor,start,data['view'],v=args.speed,w=args.omega,smooth=not args.raw_connectors,turn_radius=args.turn_radius)
+    strict=getattr(args,'strict_connectors',False)
+    tf=transit_floor_for(floor,data,strict)
+    print(f'Fixed Y: scan margin {floor.margin:.3f} m, transit margin {tf.margin:.3f} m; relaxed transit={not strict}',flush=True)
+    result=plan(fr,floor,start,data['view'],v=args.speed,w=args.omega,smooth=not args.raw_connectors,turn_radius=args.turn_radius,transit_floor=tf,relaxed_transit=not strict)
     stats=result['stats'];print(json.dumps(stats,indent=2),flush=True)
     fig,ax=plt.subplots(figsize=(10.5,8));fig.subplots_adjust(left=.09,right=.72,bottom=.19,top=.91)
     side=fig.text(.74,.85,'',va='top',fontsize=10,linespacing=1.4)
@@ -53,7 +57,7 @@ def run(fr,floor,start,data,spacing,args):
             x0,x1,y0,y1=data['view'];poly=np.array([[x0,y0],[x1,y0],[x1,y1],[x0,y1]])@R.T+[x,y]
             ax.add_patch(Polygon(poly,closed=True,fill=False,edgecolor='#087b5b',ls=':',lw=2))
         ax.set(xlim=extent[:2],ylim=extent[2:],aspect='equal',xlabel='X (m)',ylabel='Y (m)',title=f'{stage}. {TITLES[stage-1]} | Fixed Y')
-        side.set_text(f"Scan axis: Y (+/- 90 deg)\nExact spacing: {SPACING:.3f} m\nGlobal centred lattice\nNo extra/repair lines\n\nLattice lines: {stats['lattice_lines']}\nUsable lines: {stats['usable_lines']}\nVisited lines: {stats['visited_lines']}\nScan segments: {stats['scan_segments']}\nSkipped segments: {stats['skipped_segments']}\nA* calls: {stats['astar_calls']}\nRounded arcs: {stats['rounded_arcs']}\nRaw joins: {stats['connector_kinds'].get('raw',0)}\n\nCoverage: {stats['coverage_pct']:.1f}%\nRemaining: {stats['remaining_cells']:,}\nDistance: {stats['distance_m']:.2f} m\nRotation: {math.degrees(stats['rotation_rad']):.0f} deg\nEstimated: {stats['estimated_s']:.1f} s\n\nBlue: longitudinal scan\nOrange: final transit\nGray dotted: original transit\nGreen: observed\nTan: unobserved\nRed: rejected segments")
+        side.set_text(f"Scan axis: Y (+/- 90 deg)\nExact spacing: {SPACING:.3f} m\nGlobal centred lattice\nNo extra/repair lines\nTransit: {'heading-aware' if stats['relaxed_transit'] else 'strict'}\nMargins: scan {stats['scan_margin_m']:.3f} m / transit {stats['transit_margin_m']:.3f} m\n\nLattice lines: {stats['lattice_lines']}\nUsable lines: {stats['usable_lines']}\nVisited lines: {stats['visited_lines']}\nScan segments: {stats['scan_segments']}\nSkipped segments: {stats['skipped_segments']}\nA* calls: {stats['astar_calls']}\nRounded arcs: {stats['rounded_arcs']}\nRaw joins: {stats['connector_kinds'].get('raw',0)}\n\nCoverage: {stats['coverage_pct']:.1f}%\nRemaining: {stats['remaining_cells']:,}\nDistance: {stats['distance_m']:.2f} m\nRotation: {math.degrees(stats['rotation_rad']):.0f} deg\nEstimated: {stats['estimated_s']:.1f} s\n\nBlue: longitudinal scan\nOrange: final transit\nGray dotted: original transit\nGreen: observed\nTan: unobserved\nRed: rejected segments")
         fig.canvas.draw_idle()
     slider=Slider(fig.add_axes([.14,.12,.65,.03]),'Stage',1,9,valinit=args.stage,valstep=1);slider.on_changed(render)
     prev=Button(fig.add_axes([.23,.045,.16,.055]),'Previous');nxt=Button(fig.add_axes([.48,.045,.16,.055]),'Next')
