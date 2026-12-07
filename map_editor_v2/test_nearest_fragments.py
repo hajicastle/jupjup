@@ -15,7 +15,7 @@ class Tests(unittest.TestCase):
         with patch('fixed_y_sweep.lanes',return_value=lattice):
             return plan(SimpleNamespace(checked=lambda *args:True),Floor(),start,[.35,.8,-.12,.12],
                 connect=connect or (lambda fr,f,a,b:([b],0)),visible=lambda *a:np.array([],int),
-                metric=lambda *a:{},progress=lambda _:None)
+                metric=lambda *a:{},progress=lambda _:None,visit_policy="nearest")
     def test_near_endpoint_other_lane_before_same_lane_gap(self):
         p=[0,-.2,math.pi/2]
         pending={(0,1):[directed_run(0,.2,1,True)],(1,0):[directed_run(SPACING,-1,-.21,False)],(2,0):[directed_run(2*SPACING,-1,-.22,False)]}

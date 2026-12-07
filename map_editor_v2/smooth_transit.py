@@ -112,12 +112,14 @@ def round_corners(fr,floor,a,points,radius,step):
     return (result,count) if count and certified(fr,floor,a,result) else (None,0)
 
 
-def connect_smooth(fr,floor,a,b,*,radius=.20,raw_connect=None):
+def connect_smooth(fr,floor,a,b,*,radius=.20,raw_connect=None,max_uturn_span=None):
     """Return points, legacy A* search count, raw path and smoothing kind."""
     if raw_connect is None:
         from offline_cover import connect as raw_connect
     step=min(.02,floor.resolution/2)
-    pts=semicircle(fr,floor,a,b,step)
+    u=np.array([math.cos(a[2]),math.sin(a[2])]); n=np.array([-u[1],u[0]])
+    span=abs(float((np.asarray(b[:2])-a[:2])@n))
+    pts=semicircle(fr,floor,a,b,step) if max_uturn_span is None or span<=max_uturn_span else None
     if pts is not None:
         return pts,0,[], 'u-turn',1
     raw,calls=raw_connect(fr,floor,a,b)
