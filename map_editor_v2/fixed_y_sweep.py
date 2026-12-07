@@ -1,4 +1,4 @@
-"""Exact 0.168 m world-coordinate Y sweep. No additional lanes or repair."""
+"""Exact 0.168 m world-coordinate Y sweep. Connect nearby fragment endpoints."""
 import math
 import numpy as np
 
@@ -23,7 +23,6 @@ def lanes(floor):
         good = np.zeros(len(ys), bool)
         if 0 <= col < mask.shape[1]:
             good = mask[:, col].copy()
-            # Check the actual off-grid x at both longitudinal headings.
             xy = np.column_stack((np.full(len(ys), x), ys))
             good &= floor.poses_safe(xy, math.pi/2)
             good &= floor.poses_safe(xy, -math.pi/2)
@@ -33,8 +32,29 @@ def lanes(floor):
     return result
 
 
+def directed_run(x, low, high, forward):
+    yaw = math.pi/2 if forward else -math.pi/2
+    return [x, low if forward else high, yaw], [x, high if forward else low, yaw]
+
+
+def ranked_entries(p, pending, last_lane=None):
+    """Nearest endpoint first, with same-column gap joins deferred.
+
+    pending maps (lane, fragment) to the checked directed scan alternatives.
+    A tie prefers an opposite scan direction (a normal U-turn). The endpoint
+    distance is Euclidean, not a guarantee of globally minimum route length.
+    """
+    entries = []
+    for key, options in pending.items():
+        for a,b in options:
+            same_lane = last_lane is not None and key[0] == last_lane
+            opposite = abs(math.remainder(a[2]-p[2], 2*math.pi)) > math.pi/2
+            rank = (same_lane, math.dist(p[:2],a[:2]), not opposite, key, a[2])
+            entries.append((rank,key,a,b))
+    return sorted(entries, key=lambda item:item[0])
+
+
 def plan(fr, floor, start, view, *, v=.09, w=.15, progress=print, connect=None, visible=None, metric=None, smooth=True, turn_radius=.20, transit_floor=None, relaxed_transit=False):
-    # Lazy imports keep the geometry and routing independently testable.
     use_smoothing = smooth and connect is None
     tf = floor if transit_floor is None else transit_floor
     if connect is None:
@@ -51,13 +71,19 @@ def plan(fr, floor, start, view, *, v=.09, w=.15, progress=print, connect=None, 
     if not floor.safe(start):
         raise ValueError('Unsafe start')
     lattice = lanes(floor)
-    # Choose the nearer side; choose the initial direction from the start Y.
     nonempty = [i for i,(_,runs) in enumerate(lattice) if runs]
-    order = nonempty if not nonempty or abs(start[0]-lattice[nonempty[0]][0]) <= abs(start[0]-lattice[nonempty[-1]][0]) else nonempty[::-1]
     target = np.asarray(floor.floor, bool).copy()
     observed = np.zeros_like(target)
     p = list(map(float,start)); route=[]; scans=[]; joins=[]; skipped=[]; astar=0
     raw_joins=[]; kinds={}; arc_count=0
+    order=[]; pending={}; same_lane_joins=0; failed_attempts=0
+    for i,(x,runs) in enumerate(lattice):
+        for j,(low,high) in enumerate(runs):
+            options=[directed_run(x,low,high,forward) for forward in (True,False)]
+            safe=[(a,b) for a,b in options if floor.segment(a,b)]
+            if safe:pending[i,j]=safe
+            else:skipped.append((*options[0],'unsafe scan'))
+    total=len(pending)
     def observe(q):
         observed.flat[visible(floor,view,q,target)] = True
     def move(q):
@@ -70,32 +96,45 @@ def plan(fr, floor, start, view, *, v=.09, w=.15, progress=print, connect=None, 
                 observe([*xy,yaw])
         observe(q);route.append(q);p=q
     observe(p)
-    if order:
-        runs=lattice[order[0]][1]
-        up=abs(p[1]-runs[0][0])<=abs(p[1]-runs[-1][1])
-        for j,i in enumerate(order):
-            x,runs=lattice[i];forward=up if j%2==0 else not up
-            yaw=math.pi/2 if forward else -math.pi/2
-            for low,high in (runs if forward else runs[::-1]):
-                a=[x,low if forward else high,yaw];b=[x,high if forward else low,yaw]
-                # The entire scan must pass the original continuous footprint check.
-                if not floor.segment(a,b):
-                    skipped.append((a,b,'unsafe scan'));continue
-                if use_smoothing:
-                    points,calls,raw,kind,n_arcs=connect_smooth(fr,tf,p,a,radius=turn_radius,raw_connect=connect)
-                else:
-                    points,calls=connect(fr,tf,p,a);raw=points;kind='raw';n_arcs=0
-                astar+=calls
-                if points is None or not fr.checked(tf,p,points):
-                    skipped.append((a,b,'no safe connector'));continue
-                joins.append([p.copy(),*points])
-                if raw:raw_joins.append([p.copy(),*raw])
-                kinds[kind]=kinds.get(kind,0)+1;arc_count+=n_arcs
-                for q in points:move(q)
-                scans.append((a,b));move(b)
-            progress(f'Fixed Y: lane {j+1}/{len(order)}, x={x:.3f} m, scans={len(scans)}')
+    last_lane=None
+    while pending:
+        # Preserve the outside-in starting convention; after the first scan,
+        # choose among all unvisited fragments, not the remainder of one lane.
+        eligible=pending
+        if last_lane is None:
+            outer=sorted({k[0] for k in pending})
+            first=min((outer[0],outer[-1]),key=lambda i:abs(p[0]-lattice[i][0]))
+            eligible={k:o for k,o in pending.items() if k[0]==first}
+        entries=ranked_entries(p,eligible,last_lane)
+        if eligible is not pending:
+            entries+=ranked_entries(p,{k:o for k,o in pending.items() if k not in eligible},last_lane)
+        for _,key,a,b in entries:
+            if use_smoothing:
+                points,calls,raw,kind,n_arcs=connect_smooth(fr,tf,p,a,radius=turn_radius,raw_connect=connect)
+            else:
+                points,calls=connect(fr,tf,p,a);raw=points;kind='raw';n_arcs=0
+            astar+=calls
+            if points is None or not fr.checked(tf,p,points):
+                failed_attempts+=1;continue
+            joins.append([p.copy(),*points])
+            if raw:raw_joins.append([p.copy(),*raw])
+            kinds[kind]=kinds.get(kind,0)+1;arc_count+=n_arcs
+            for q in points:move(q)
+            scans.append((a,b));move(b)
+            same_lane_joins+=int(last_lane==key[0]);last_lane=key[0]
+            order.append(key[0]);del pending[key]
+            progress(f'Fixed Y: fragment {len(scans)}/{total}, x={a[0]:.3f} m')
+            break
+        else:
+            # Failed candidates are retried after every successful move. If
+            # none is reachable from the current pose, stop without inventing
+            # an unsafe connector or extra scan line.
+            for options in pending.values():
+                a,b=options[0];skipped.append((a,b,'no safe connector'))
+            break
     stats=metric(start,route,v,w);n=int(target.sum());seen=int(observed.sum())
     stats.update(spacing_m=SPACING,lattice_lines=len(lattice),usable_lines=len(nonempty),visited_lines=len(set(a[0] for a,b in scans)),scan_segments=len(scans),skipped_segments=len(skipped),astar_calls=astar,target_cells=n,observed_cells=seen,remaining_cells=n-seen,coverage_pct=100*seen/max(1,n))
     stats.update(connector_kinds=kinds,rounded_arcs=arc_count,smoothing=use_smoothing,
-                 relaxed_transit=relaxed_transit,scan_margin_m=getattr(floor,'margin',None),transit_margin_m=getattr(tf,'margin',None))
+                 relaxed_transit=relaxed_transit,scan_margin_m=getattr(floor,'margin',None),transit_margin_m=getattr(tf,'margin',None),
+                 visit_policy='nearest_endpoint_other_lane_first',same_lane_joins=same_lane_joins,failed_connector_attempts=failed_attempts)
     return dict(raw_joins=raw_joins,lattice=lattice,order=order,route=route,scans=scans,joins=joins,skipped=skipped,target=target,observed=observed,stats=stats)
