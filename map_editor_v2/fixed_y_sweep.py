@@ -33,10 +33,13 @@ def lanes(floor):
     return result
 
 
-def plan(fr, floor, start, view, *, v=.09, w=.15, progress=print, connect=None, visible=None, metric=None):
+def plan(fr, floor, start, view, *, v=.09, w=.15, progress=print, connect=None, visible=None, metric=None, smooth=True, turn_radius=.20):
     # Lazy imports keep the geometry and routing independently testable.
+    use_smoothing = smooth and connect is None
     if connect is None:
         from offline_cover import connect
+    if use_smoothing:
+        from smooth_transit import connect_smooth
     if visible is None:
         from online_sweep import visible_cells as visible
     if metric is None:
@@ -50,6 +53,7 @@ def plan(fr, floor, start, view, *, v=.09, w=.15, progress=print, connect=None, 
     target = np.asarray(floor.floor, bool).copy()
     observed = np.zeros_like(target)
     p = list(map(float,start)); route=[]; scans=[]; joins=[]; skipped=[]; astar=0
+    raw_joins=[]; kinds={}; arc_count=0
     def observe(q):
         observed.flat[visible(floor,view,q,target)] = True
     def move(q):
@@ -73,13 +77,20 @@ def plan(fr, floor, start, view, *, v=.09, w=.15, progress=print, connect=None, 
                 # The entire scan must pass the original continuous footprint check.
                 if not floor.segment(a,b):
                     skipped.append((a,b,'unsafe scan'));continue
-                points,calls=connect(fr,floor,p,a);astar+=calls
+                if use_smoothing:
+                    points,calls,raw,kind,n_arcs=connect_smooth(fr,floor,p,a,radius=turn_radius,raw_connect=connect)
+                else:
+                    points,calls=connect(fr,floor,p,a);raw=points;kind='raw';n_arcs=0
+                astar+=calls
                 if points is None or not fr.checked(floor,p,points):
                     skipped.append((a,b,'no safe connector'));continue
                 joins.append([p.copy(),*points])
+                if raw:raw_joins.append([p.copy(),*raw])
+                kinds[kind]=kinds.get(kind,0)+1;arc_count+=n_arcs
                 for q in points:move(q)
                 scans.append((a,b));move(b)
             progress(f'Fixed Y: lane {j+1}/{len(order)}, x={x:.3f} m, scans={len(scans)}')
     stats=metric(start,route,v,w);n=int(target.sum());seen=int(observed.sum())
     stats.update(spacing_m=SPACING,lattice_lines=len(lattice),usable_lines=len(nonempty),visited_lines=len(set(a[0] for a,b in scans)),scan_segments=len(scans),skipped_segments=len(skipped),astar_calls=astar,target_cells=n,observed_cells=seen,remaining_cells=n-seen,coverage_pct=100*seen/max(1,n))
-    return dict(lattice=lattice,order=order,route=route,scans=scans,joins=joins,skipped=skipped,target=target,observed=observed,stats=stats)
+    stats.update(connector_kinds=kinds,rounded_arcs=arc_count,smoothing=use_smoothing)
+    return dict(raw_joins=raw_joins,lattice=lattice,order=order,route=route,scans=scans,joins=joins,skipped=skipped,target=target,observed=observed,stats=stats)
